@@ -1,0 +1,142 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <script src="https://live.zwidgets.com/js-sdk/1.2/ZohoEmbededAppSDK.min.js"></script>
+
+    <link rel="stylesheet" href="widget.css">
+
+    <script src="widget_init.js" defer></script>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Contact Header -->
+        <header class="contact-header">
+
+            <div class="contact-title">
+                <div class="avatar" id="contact-avatar">C</div>
+
+                <div>
+                    <h2 id="contact-name"></h2>
+                    <p id="contact-email"></p>
+                </div>
+            </div>
+
+            <button class="refresh-btn" id="refresh-btn">
+                ↻ Refresh
+            </button>
+
+        </header>
+
+        <!-- Contact Information -->
+        <div class="contact-details">
+
+            <div class="contact-detail">
+                <span class="detail-label">Phone</span>
+                <span class="detail-value" id="contact-phone">--</span>
+            </div>
+
+            <div class="contact-detail">
+                <span class="detail-label">Account</span>
+                <span class="detail-value" id="contact-account">--</span>
+            </div>
+
+            <div class="contact-detail">
+                <span class="detail-label">Contact Owner</span>
+                <span class="detail-value" id="contact-owner">--</span>
+            </div>
+            <div class="Open-Task">
+                <span class="detail-label">Open-Task</span>
+                <span class="detail-value" id="Open-task-value">--</span>
+            </div>
+
+        </div>
+
+        <!-- Summary Cards -->
+        <div class="summary">
+
+            <!-- Open Deals -->
+            <div class="summary-card open-deals-card">
+
+                <div class="card-top">
+                    <p>Open Deals</p>
+                    <span class="card-icon">↗</span>
+                </div>
+
+                <h3 id="open-deals-count">0</h3>
+
+                <p class="card-description">
+                    Total Open Deal Amount
+                </p>
+
+                <h4 id="open-deals-amount">$0.00</h4>
+
+            </div>
+
+            <!-- Won Revenue -->
+            <div class="summary-card won-revenue-card">
+
+                <div class="card-top">
+                    <p>Won Revenue</p>
+                    <span class="card-icon">✓</span>
+                </div>
+
+                <h3 id="won-revenue">$0.00</h3>
+
+                <p class="card-description">
+                    Closed Won Deals
+                </p>
+
+            </div>
+
+            <!-- Open Tasks -->
+            <div class="summary-card open-tasks-card">
+
+                <div class="card-top">
+                    <p>Open Tasks</p>
+                    <span class="card-icon">☑</span>
+                </div>
+
+                <h3 id="open-tasks-count">0</h3>
+
+                <p class="card-description">
+                    Pending Activities
+                </p>
+
+            </div>
+
+        </div>
+
+        <!-- Deals Section -->
+        <div class="deals-section">
+
+            <div class="section-header">
+
+                <div>
+                    <h3>Contact Deals</h3>
+                    <p>All deals associated with this contact</p>
+                </div>
+
+
+
+            </div>
+            <div class="deal-list" id="deal-count">
+                    0 Deals
+            </div>
+            <button id="loadMoreBtn" onclick="loadMoreDeals()">
+               Load More
+            </button>
+
+        </div>
+
+    </div>
+
+</body>
+</html>
