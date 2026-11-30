@@ -150,13 +150,136 @@ async function PrintDealsOnPage(dealsToRender) {
 }
 
 
+/* ================= PIPELINE -> STAGES (fixed logic) ================= */
+
+let layoutsCache = null;     // Deals layouts sirf ek dafa fetch honge
+const stageCache = {};       // "layoutId|pipelineName" -> [{label, value}]
+
+const norm = (v) => String(v ?? "").trim().toLowerCase();
+
+function pipelineNameOf(p) {
+    if (!p) return "";
+    if (typeof p === "string") return p;
+    return p.name || p.display_value || p.actual_value || "";
+}
+
+function findField(layout, apiName) {
+    return (layout.sections || [])
+        .flatMap((s) => s.fields || [])
+        .find((f) => f.api_name === apiName);
+}
+
+// maps ki do shapes hoti hain:
+//  1) [{ api_name:"Stage", pick_list_values:[{display_value, actual_value, sequence_number}] }]
+//  2) [{ display_value, id, sequence_number }]
+function stagesFromMaps(maps) {
+    const raw = [];
+    for (const m of maps || []) {
+        if (Array.isArray(m.pick_list_values) && m.pick_list_values.length) {
+            raw.push(...m.pick_list_values);
+        } else {
+            raw.push(m);
+        }
+    }
+    return raw
+        .map((s) => ({
+            label: s.display_value ?? s.name ?? s.actual_value,
+            value: s.actual_value ?? s.display_value ?? s.name,
+            seq: s.sequence_number ?? 0
+        }))
+        .filter((s) => s.label)
+        .sort((a, b) => a.seq - b.seq)
+        .map(({ label, value }) => ({ label, value }));
+}
+
+async function getDealLayouts() {
+    if (layoutsCache) return layoutsCache;
+    try {
+        const res = await ZOHO.CRM.META.getLayouts({ Entity: "Deals" });
+        layoutsCache = res?.layouts || res?.data?.layouts || [];
+    } catch (e) {
+        console.error("getLayouts Error:", e);
+        layoutsCache = [];
+    }
+    return layoutsCache;
+}
+
+async function getStagesForDeal(deal) {
+    const name = pipelineNameOf(deal.Pipeline);
+    const layoutId = deal.Layout?.id;
+    const key = `${layoutId || ""}|${name}`;
+    if (stageCache[key]) return stageCache[key];
+
+    const layouts = await getDealLayouts();
+
+    // pehle deal ka apna layout, phir baaki
+    const ordered = [
+        ...layouts.filter((l) => l.id === layoutId),
+        ...layouts.filter((l) => l.id !== layoutId)
+    ];
+
+    let stages = [];
+
+    // 1) Pipeline.pick_list_values[].maps
+    if (name) {
+        for (const layout of ordered) {
+            const field = findField(layout, "Pipeline");
+            if (!field) continue;
+            const match = (field.pick_list_values || []).find(
+                (p) => norm(p.display_value) === norm(name) ||
+                       norm(p.actual_value) === norm(name)
+            );
+            if (match) {
+                stages = stagesFromMaps(match.maps);
+                break;
+            }
+        }
+    }
+
+    // 2) sirf us deal ke layout ke saath dobara try
+    if (!stages.length && name && layoutId) {
+        try {
+            const one = await ZOHO.CRM.META.getLayouts({ Entity: "Deals", LayoutId: layoutId });
+            const f = findField((one?.layouts || [])[0] || {}, "Pipeline");
+            const m = (f?.pick_list_values || []).find(
+                (p) => norm(p.display_value) === norm(name) ||
+                       norm(p.actual_value) === norm(name)
+            );
+            stages = stagesFromMaps(m?.maps);
+        } catch (e) {
+            console.error("getLayouts(LayoutId) Error:", e);
+        }
+    }
+
+    // 3) pipeline nahi mila -> normal Stage picklist
+    if (!stages.length) {
+        for (const layout of ordered) {
+            const field = findField(layout, "Stage");
+            if (field?.pick_list_values?.length) {
+                stages = field.pick_list_values.map((s) => ({
+                    label: s.display_value,
+                    value: s.actual_value || s.display_value
+                }));
+                break;
+            }
+        }
+    }
+
+    stageCache[key] = stages;
+    return stages;
+}
+
 async function Get_Deals_Stage(deal) {
 
-    const stages = await getPipelineStages(deal.Pipeline);
+    let stages = await getStagesForDeal(deal);
 
-    console.log("Deal Pipeline:", deal.Pipeline);
-    console.log("Deal Current Stage:", deal.Stage);
-    console.log("Available Pipeline Stages:", stages);
+    // current stage hamesha dropdown mein ho
+    const hasCurrent = stages.some(
+        (s) => norm(s.value) === norm(deal.Stage) || norm(s.label) === norm(deal.Stage)
+    );
+    if (!hasCurrent && deal.Stage) {
+        stages = [{ label: deal.Stage, value: deal.Stage }, ...stages];
+    }
 
     if (stages.length === 0) {
         return `<option selected disabled>
@@ -167,7 +290,7 @@ async function Get_Deals_Stage(deal) {
     return stages.map(stage => `
         <option
             value="${stage.value}"
-            ${stage.value === deal.Stage || stage.label === deal.Stage
+            ${norm(stage.value) === norm(deal.Stage) || norm(stage.label) === norm(deal.Stage)
                 ? "selected"
                 : ""}
         >
@@ -175,87 +298,6 @@ async function Get_Deals_Stage(deal) {
         </option>
     `).join("");
 }
-
-
-
-
-
-async function getPipelineStages(targetPipeline) {
-    try {
-        const response = await ZOHO.CRM.META.getLayouts({
-            Entity: "Deals"
-        });
-
-        console.log("Piplines : " + response );
-        const layouts = response.layouts || [];
-        
-
-        // Pipeline record se string ya object dono handle karo
-        const pipelineName =
-            typeof targetPipeline === "string"
-                ? targetPipeline
-                : targetPipeline?.name ||
-                  targetPipeline?.display_value ||
-                  targetPipeline?.actual_value ||
-                  "";
-
-        console.log("Target Pipeline Raw:", targetPipeline);
-        console.log("Target Pipeline Name:", pipelineName);
-
-        for (const layout of layouts) {
-
-            for (const section of (layout.sections || [])) {
-
-                const pipelineField = (section.fields || []).find(
-                    field => field.api_name === "Pipeline"
-                );
-
-                if (!pipelineField) continue;
-
-                const pipelineOptions =
-                    pipelineField.pick_list_values || [];
-
-                console.log(
-                    "Pipeline Options:",
-                    pipelineOptions
-                );
-
-                const matchedPipeline = pipelineOptions.find(
-                    pipeline =>
-                        pipeline.display_value === pipelineName ||
-                        pipeline.actual_value === pipelineName
-                );
-
-                if (matchedPipeline) {
-
-                    console.log(
-                        "Matched Pipeline:",
-                        matchedPipeline
-                    );
-
-                    const stages = matchedPipeline.maps || [];
-
-                    return stages.map(stage => ({
-                        label: stage.display_value,
-                        value: stage.actual_value || stage.display_value
-                    }));
-                }
-            }
-        }
-
-        console.error(
-            "Pipeline not found in Pipeline field:",
-            pipelineName
-        );
-
-        return [];
-
-    } catch (error) {
-        console.error("getPipelineStages Error:", error);
-        return [];
-    }
-}
-
 
 
 
